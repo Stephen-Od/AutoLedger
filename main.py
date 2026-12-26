@@ -1,4 +1,4 @@
-expenses = []
+import json
 def main():
     while True:
         print("\n========================")
@@ -34,6 +34,7 @@ def add_expense():
     }
 
     expenses.append(expense)
+    save_expenses()
     print('Expense added succesfully!')
 
 def view_expenses():
@@ -57,5 +58,16 @@ def view_total():
     
     print(f"Total Spending: €{total:.2f}")
 
+def save_expenses():
+    with open("expenses.json", "w", encoding="utf-8") as file:
+        json.dump(expenses, file, indent=4)
+
+def load_expenses():
+    try:
+        with open("expenses.json", "r", encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return []
 if __name__ == "__main__":
+    expenses = load_expenses()
     main()
