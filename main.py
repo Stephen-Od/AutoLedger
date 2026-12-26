@@ -1,4 +1,4 @@
-
+expenses = []
 def main():
     print("========================")
     print("      AUTOLEDGER")
@@ -9,8 +9,24 @@ def main():
     print("4. Exit")
 
     choice = input("Select an option: ")
-    print("You selected:", choice)
+    if choice =='1':
+        add_expense()
 
+
+
+def add_expense():
+    category = input('Enter Category: ')
+    amount = float (input('Enter amount (€): '))
+    description = input('Enter description: ')
+
+    expense = {
+        'category': category,
+        'amount': amount,
+        'description': description
+    }
+
+    expenses.append(expense)
+    print('Expense added succesfully!')
 
 if __name__ == "__main__":
     main()
