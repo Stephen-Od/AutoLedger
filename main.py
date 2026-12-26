@@ -1,19 +1,23 @@
 expenses = []
 def main():
-    print("========================")
-    print("      AUTOLEDGER")
-    print("========================")
-    print("1. Add expense")
-    print("2. View expenses")
-    print("3. View total spending")
-    print("4. Exit")
+    while True:
+        print("\n========================")
+        print("      AUTOLEDGER")
+        print("========================")
+        print("1. Add expense")
+        print("2. View expenses")
+        print("3. View total spending")
+        print("4. Exit")
 
-    choice = input("Select an option: ")
-    if choice =='1':
-        add_expense()
-
-
-
+        choice = input("Select an option: ")
+        
+        if choice =='1':
+            add_expense()
+        elif choice == '4':
+            print ('Goodbye!')
+            break
+        else:
+            print ('Invalid or unavailable option')
 def add_expense():
     category = input('Enter Category: ')
     amount = float (input('Enter amount (€): '))
