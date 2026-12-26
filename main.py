@@ -15,6 +15,8 @@ def main():
             add_expense()
         elif choice == "2":
             view_expenses()
+        elif choice == '3':
+            view_total()
         elif choice == '4':
             print ('Goodbye!')
             break
@@ -43,9 +45,17 @@ def view_expenses():
 
     for expense in expenses:
         print(f"Category: {expense['category']}")
-        print(f"Amount: {expense['amount'].2f}")
+        print(f"Amount: {expense['amount']:.2f}")
         print(f"Description: {expense['description']}")
         print("-----------------------")
+
+def view_total():
+    total = 0
+
+    for expense in expenses:
+        total+= expense["amount"]
+    
+    print(f"Total Spending: €{total:.2f}")
 
 if __name__ == "__main__":
     main()
