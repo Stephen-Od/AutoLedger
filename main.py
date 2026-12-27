@@ -34,7 +34,7 @@ def add_expense():
     }
 
     expenses.append(expense)
-    save_expenses()
+    save_expenses(expenses)
     print('Expense added succesfully!')
 
 def view_expenses():
@@ -58,7 +58,7 @@ def view_total():
     
     print(f"Total Spending: €{total:.2f}")
 
-def save_expenses():
+def save_expenses(expenses):
     with open("expenses.json", "w", encoding="utf-8") as file:
         json.dump(expenses, file, indent=4)
 
