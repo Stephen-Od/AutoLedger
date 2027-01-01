@@ -3,5 +3,11 @@
         "amount": 100.00,
         "payment_day": 1,
         "start_date": "2027-01-01"
+    },
+    "motor_tax": {
+    "enabled": false,
+    "amount": null,
+    "start_date": null,
+    "interval_months": 12
     }
 }

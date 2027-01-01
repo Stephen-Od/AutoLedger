@@ -42,5 +42,27 @@ with TemporaryDirectory() as test_directory:
         duplicate = bills.confirm_insurance_payment(due_date)
         print("Duplicate payment accepted:", duplicate)
 
+        tax_due = date.today()
+
+        result = bills.confirm_bill_payment(
+            "Motor Tax",
+            200.00,
+            tax_due,
+            tax_due,
+            tax_due.day,
+            12,
+            "Test motor tax payment"
+        )
+
+        assert result is True
+
+        next_tax = bills.next_bill_payment(
+            "Motor Tax", tax_due, tax_due.day, 12
+        )
+
+        assert next_tax == tax_due.replace(year=tax_due.year + 1)
+        print("Motor tax payment test passed")
+        print("Next motor tax payment:", next_tax)
+
     finally:
         os.chdir(original_directory)

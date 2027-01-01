@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from calendar import monthrange
 from savings import get_pot_balance, withdraw_savings
 from main import load_expenses, save_expenses
 from pathlib import Path
@@ -19,21 +20,42 @@ INSURANCE_START = date.fromisoformat(
 )
 
 
+def following_payment(due_date, payment_day, interval_months):
+    month_index = due_date.month - 1 + interval_months
+
+    year = due_date.year + month_index // 12
+    month = month_index % 12 + 1
+
+    last_day = monthrange(year, month)[1]
+    day = min(payment_day, last_day)
+
+    return date(year, month, day)
+
+
 def following_insurance_payment(due_date):
-    if due_date.month == 12:
-        return date(due_date.year + 1, 1, INSURANCE_DAY)
-
-    return date(due_date.year, due_date.month + 1, INSURANCE_DAY)
+    return following_payment(due_date, INSURANCE_DAY, 1)
 
 
-def next_insurance_payment():
-    due_date = INSURANCE_START
+def next_bill_payment(category, start_date, payment_day, interval_months):
+    due_date = start_date
 
-    while is_insurance_paid(due_date):
-        due_date = following_insurance_payment(due_date)
+    while is_bill_paid(category, due_date):
+        due_date = following_payment(
+            due_date,
+            payment_day,
+            interval_months
+        )
 
     return due_date
 
+
+def next_insurance_payment():
+    return next_bill_payment(
+        "Insurance",
+        INSURANCE_START,
+        INSURANCE_DAY,
+        1
+    )
 
 def days_until_insurance():
     return (next_insurance_payment() - date.today()).days
@@ -54,40 +76,52 @@ def save_payments(payments):
         json.dump(payments, file, indent=4)
 
 
-def is_insurance_paid(due_date):
+def is_bill_paid(category, due_date):
     payments = load_payments()
 
     return any(
-        payment["category"] == "Insurance"
+        payment["category"] == category
         and payment["due_date"] == due_date.isoformat()
         for payment in payments
     )
 
-def confirm_insurance_payment(due_date):
-    if is_insurance_paid(due_date):
+
+def is_insurance_paid(due_date):
+    return is_bill_paid("Insurance", due_date)
+
+def confirm_bill_payment(
+    category, amount, due_date, start_date,
+    payment_day, interval_months, description
+):
+    if amount <= 0:
         return False
 
-    if due_date != next_insurance_payment():
+    if is_bill_paid(category, due_date):
+        return False
+
+    if due_date != next_bill_payment(
+        category, start_date, payment_day, interval_months
+    ):
         return False
 
     if date.today() < due_date:
         return False
 
-    # Deduct available insurance savings
-    balance = get_pot_balance("Insurance")
-    deduction = min(balance, INSURANCE_AMOUNT)
+    # Deduct available savings
+    balance = get_pot_balance(category)
+    deduction = min(balance, amount)
 
     if deduction > 0:
-        if not withdraw_savings("Insurance", deduction):
+        if not withdraw_savings(category, deduction):
             return False
 
     # Record the expense
     expenses = load_expenses()
 
     expenses.append({
-        "category": "Insurance",
-        "amount": INSURANCE_AMOUNT,
-        "description": "Monthly insurance payment"
+        "category": category,
+        "amount": amount,
+        "description": description
     })
 
     save_expenses(expenses)
@@ -96,8 +130,8 @@ def confirm_insurance_payment(due_date):
     payments = load_payments()
 
     payments.append({
-        "category": "Insurance",
-        "amount": INSURANCE_AMOUNT,
+        "category": category,
+        "amount": amount,
         "due_date": due_date.isoformat(),
         "paid_date": date.today().isoformat(),
         "savings_used": deduction
@@ -107,3 +141,59 @@ def confirm_insurance_payment(due_date):
 
     return True
 
+
+def confirm_insurance_payment(due_date):
+    return confirm_bill_payment(
+        "Insurance",
+        INSURANCE_AMOUNT,
+        due_date,
+        INSURANCE_START,
+        INSURANCE_DAY,
+        1,
+        "Monthly insurance payment"
+    )
+def get_motor_tax_settings():
+    return load_settings().get("motor_tax", {})
+
+
+def motor_tax_enabled():
+    config = get_motor_tax_settings()
+    return (
+        config.get("enabled", False)
+        and config.get("amount") is not None
+        and config.get("start_date") is not None
+    )
+
+
+def next_motor_tax_payment():
+    if not motor_tax_enabled():
+        return None
+
+    config = get_motor_tax_settings()
+    start_date = date.fromisoformat(config["start_date"])
+
+    return next_bill_payment(
+        "Motor Tax",
+        start_date,
+        start_date.day,
+        config["interval_months"]
+    )
+
+
+def confirm_motor_tax_payment(due_date):
+    if not motor_tax_enabled():
+        return False
+
+    config = get_motor_tax_settings()
+    start_date = date.fromisoformat(config["start_date"])
+
+    return confirm_bill_payment(
+        "Motor Tax",
+        config["amount"],
+        due_date,
+        start_date,
+        start_date.day,
+        config["interval_months"],
+        "Motor tax payment"
+    )
+    

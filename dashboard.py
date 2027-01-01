@@ -14,6 +14,13 @@ from bills import (
     next_insurance_payment,
     days_until_insurance
 )
+from bills import (
+    get_motor_tax_settings,
+    motor_tax_enabled,
+    next_motor_tax_payment,
+    confirm_motor_tax_payment
+)
+from datetime import date
 
 st.set_page_config(
     page_title="AutoLedger",
@@ -44,7 +51,7 @@ st.markdown("""
     [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
     background-color: rgba(167, 139, 250, 0.12) !important;
     }
-    
+
     [data-testid="stAlertContentInfo"],
     [data-testid="stAlertContentInfo"] p {
         color: #C4B5FD !important;
@@ -364,6 +371,103 @@ with bills:
     if st.session_state.pop("payment_success", False):
         st.success("Insurance payment successfully recorded!")
 
+    st.divider()
+    st.subheader("Motor Tax")
+
+    if not motor_tax_enabled():
+        st.info(
+            "Motor tax tracking is awaiting configuration."
+        )
+    else:
+        tax_config = get_motor_tax_settings()
+        tax_amount = tax_config["amount"]
+        tax_due = next_motor_tax_payment()
+        tax_days = (tax_due - date.today()).days
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Motor Tax", f"€{tax_amount:.2f}", border=True
+        )
+        col2.metric(
+            "Next Payment",
+            tax_due.strftime("%d %b %Y"),
+            border=True
+        )
+        col3.metric(
+            "Days Remaining", tax_days, border=True
+        )
+        tax_saved = get_pot_balance("Motor Tax")
+        tax_remaining = max(tax_amount - tax_saved, 0)
+        tax_progress = min(max(tax_saved / tax_amount, 0), 1)
+
+        st.markdown("**Payment Readiness**")
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Currently Saved",
+            f"€{tax_saved:.2f}",
+            border=True
+        )
+        col2.metric(
+            "Still Needed",
+            f"€{tax_remaining:.2f}",
+            border=True
+        )
+
+        st.progress(tax_progress)
+        st.caption(f"{tax_progress * 100:.1f}% funded")
+
+        if tax_remaining == 0:
+            st.success("Your motor tax payment is fully funded!")
+        else:
+            st.info(
+                f"Save another €{tax_remaining:.2f} "
+                "to cover your motor tax."
+            )
+
+        st.markdown("**Savings Plan**")
+
+        tax_weekly = tax_remaining / max(tax_days / 7, 1)
+        tax_daily = tax_remaining / max(tax_days, 1)
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Weekly Savings Target",
+            f"€{tax_weekly:.2f}",
+            border=True
+        )
+        col2.metric(
+            "Daily Savings Target",
+            f"€{tax_daily:.2f}",
+            border=True
+        )
+
+        st.markdown("**Payment Management**")
+
+        if tax_days < 0:
+            st.warning("Your motor tax payment is overdue.")
+
+        tax_confirmed = st.checkbox(
+            "I confirm that my motor tax has been paid.",
+            key=f"tax_confirm_{tax_due.isoformat()}"
+        )
+
+        if st.button(
+            "Confirm Motor Tax Payment",
+            type="primary",
+            disabled=not tax_confirmed or tax_days > 0
+        ):
+            if confirm_motor_tax_payment(tax_due):
+                st.session_state["tax_payment_success"] = True
+                st.rerun()
+            else:
+                st.error("Unable to record motor tax payment.")
+
+        if st.session_state.pop("tax_payment_success", False):
+            st.success("Motor tax payment successfully recorded!")
     st.divider()
     st.subheader("Payment History")
 
