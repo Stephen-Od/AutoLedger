@@ -21,6 +21,14 @@ from bills import (
     confirm_motor_tax_payment
 )
 from datetime import date
+from fuel import (
+    load_fuel,
+    add_refuel,
+    get_consumption,
+    get_average_fuel_price,
+    get_cost_per_km,
+    estimate_journey_cost
+)
 
 st.set_page_config(
     page_title="AutoLedger",
@@ -75,8 +83,8 @@ st.caption("Your personal vehicle finance dashboard")
 
 st.divider()
 
-overview, expense_tab, savings, bills = st.tabs(
-    ["Overview", "Expenses", "Savings", "Bills"],
+overview, expense_tab, savings, bills, fuel_tab = st.tabs(
+    ["Overview", "Expenses", "Savings", "Bills", "Fuel"],
     width = 'stretch'
 )
 
@@ -493,3 +501,153 @@ with bills:
             hide_index=True,
             use_container_width=True
         )
+with fuel_tab:
+    st.subheader("Fuel Intelligence")
+    st.caption("Understand the cost of every kilometre.")
+
+    fuel_records = load_fuel()
+    consumption = get_consumption()
+    average_price = get_average_fuel_price()
+    cost_per_km = get_cost_per_km()
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Fuel Consumption",
+        f"{consumption:.2f} L/100km"
+        if consumption is not None else "—",
+        border=True
+    )
+
+    col2.metric(
+        "Average Fuel Price",
+        f"€{average_price:.2f}/L"
+        if average_price is not None else "—",
+        border=True
+    )
+
+    col3.metric(
+        "Cost per Kilometre",
+        f"€{cost_per_km:.3f}"
+        if cost_per_km is not None else "—",
+        border=True
+    )
+
+    if consumption is None:
+        st.info(
+            "Record two full-tank refills and all "
+            "partial refills between them to calculate "
+            "your fuel consumption."
+        )
+        st.divider()
+    st.subheader("Log Refuelling")
+
+    with st.form("refuel_form", clear_on_submit=True):
+        col1, col2 = st.columns(2)
+
+        litres = col1.number_input(
+            "Litres Added",
+            min_value=0.0,
+            step=0.01,
+            format="%.2f"
+        )
+
+        cost = col2.number_input(
+            "Total Cost (€)",
+            min_value=0.0,
+            step=0.01,
+            format="%.2f"
+        )
+
+        odometer = col1.number_input(
+            "Odometer (km)",
+            min_value=0,
+            step=1
+        )
+
+        refuel_date = col2.date_input(
+            "Refuelling Date",
+            value=date.today(),
+            max_value=date.today()
+        )
+
+        full_tank = st.checkbox(
+            "Filled to a full tank"
+        )
+        already_recorded = st.checkbox(
+            "Already recorded in Expenses",
+            help="Select this if you have already logged this purchase."
+        )
+        submitted = st.form_submit_button(
+            "Save Refuelling",
+            type="primary"
+        )
+
+        if submitted:
+            try:
+                add_refuel(
+                    litres,
+                    cost,
+                    odometer,
+                    full_tank,
+                    refuel_date,
+                    already_recorded
+                )
+
+                st.session_state["fuel_success"] = True
+                st.rerun()
+
+            except ValueError as error:
+                st.error(str(error))
+
+    if st.session_state.pop("fuel_success", False):
+        st.success("Refuelling successfully recorded!")
+        st.divider()
+    st.subheader("Refuelling History")
+
+    if not fuel_records:
+        st.info("No refuelling records yet.")
+    else:
+        fuel_history = []
+
+        for record in reversed(fuel_records):
+            fuel_history.append({
+                "Date": record["date"],
+                "Litres": f"{record['litres']:.2f} L",
+                "Cost": f"€{record['cost']:.2f}",
+                "Price/L": f"€{record['cost'] / record['litres']:.3f}",
+                "Odometer": f"{record['odometer']:,} km",
+                "Full Tank": "Yes" if record["full_tank"] else "No"
+            })
+
+        st.dataframe(
+            fuel_history,
+            hide_index=True,
+            use_container_width=True
+        )
+        st.divider()
+    st.subheader("Journey Cost Calculator")
+    st.caption("Estimate the fuel cost of your journey.")
+
+    distance = st.number_input(
+        "Journey Distance (km)",
+        min_value=0.0,
+        value=10.0,
+        step=1.0
+    )
+
+    journey_cost = estimate_journey_cost(distance)
+
+    if journey_cost is None:
+        st.info(
+            "More refuelling data is needed "
+            "to estimate journey costs."
+        )
+    else:
+        st.metric(
+            "Estimated Journey Cost",
+            f"€{journey_cost:.2f}",
+            border=True
+        )
+
+        st.caption("Estimated fuel cost only.")

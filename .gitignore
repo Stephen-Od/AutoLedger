@@ -233,3 +233,6 @@ payments.json
 
 # Private financial settings
 settings.json
+
+# Private fuel records
+fuel.json
