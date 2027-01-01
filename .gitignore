@@ -224,3 +224,12 @@ __marimo__/
 
 # Private expense data
 expenses.json
+
+# Private savings data
+savings.json
+
+# Private payment history
+payments.json
+
+# Private financial settings
+settings.json

@@ -2,6 +2,18 @@ from main import load_expenses,save_expenses
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from bills import confirm_insurance_payment, load_payments
+from savings import (
+    load_savings,
+    add_contribution,
+    get_total_savings,
+    get_pot_balance
+)
+from bills import (
+    INSURANCE_AMOUNT,
+    next_insurance_payment,
+    days_until_insurance
+)
 
 st.set_page_config(
     page_title="AutoLedger",
@@ -29,6 +41,14 @@ st.markdown("""
         font-weight: 500;
         text-align: center;
     }
+    [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+    background-color: rgba(167, 139, 250, 0.12) !important;
+    }
+    
+    [data-testid="stAlertContentInfo"],
+    [data-testid="stAlertContentInfo"] p {
+        color: #C4B5FD !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -48,8 +68,8 @@ st.caption("Your personal vehicle finance dashboard")
 
 st.divider()
 
-overview, expense_tab, savings = st.tabs(
-    ["Overview", "Expenses", "Savings"],
+overview, expense_tab, savings, bills = st.tabs(
+    ["Overview", "Expenses", "Savings", "Bills"],
     width = 'stretch'
 )
 
@@ -59,7 +79,7 @@ with overview:
     col1, col2, col3, col4 = st.columns(4)
 
     col1.metric("Total Spending", f"€{total_spending:.2f}", border=True)
-    col2.metric("Car Savings", "€0.00", border=True)
+    col2.metric("Car Savings", f"€{get_total_savings():.2f}", border=True)
     col3.metric("Total Expenses", total_expenses, border=True)
     col4.metric("Fuel Spending", f"€{fuel_spending:.2f}", border=True)
 
@@ -206,9 +226,166 @@ with expense_tab:
     else:
         st.info("No expenses available to delete.")
 
+
 with savings:
     st.subheader("Car Savings")
 
-    st.metric("Total Saved", "€0.00")
+    st.metric(
+        "Total Saved",
+        f"€{get_total_savings():.2f}",
+        border=True
+    )
 
-    st.info("Savings functionality coming soon.")
+    st.divider()
+    st.subheader("Savings Pots")
+
+    pots = [
+        "General",
+        "Insurance",
+        "Motor Tax",
+        "Maintenance",
+        "Emergency",
+        "NCT"
+    ]
+    
+    cols = st.columns(3)
+    for i, pot in enumerate(pots):
+        cols[i % 3].metric(
+            pot,
+            f"€{get_pot_balance(pot):.2f}",
+            border=True
+        )
+
+    st.divider()
+    st.subheader("Add Savings")
+
+    with st.form("savings_form", clear_on_submit=True):
+        category = st.selectbox("Savings Pot", pots)
+
+        amount = st.number_input(
+            "Amount (€)",
+            min_value=0.0,
+            step=0.01,
+            format="%.2f"
+        )
+
+        description = st.text_input("Description")
+
+        submitted = st.form_submit_button("Add Contribution")
+
+        if submitted:
+            if amount > 0:
+                add_contribution(category, amount, description)
+                st.rerun()
+            else:
+                st.error("Please enter a valid amount.")
+
+with bills:
+    st.subheader("Car Insurance")
+    st.caption("AA Insurance | Monthly Direct Debit")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Monthly Payment",
+        f"€{INSURANCE_AMOUNT:.2f}",
+        border=True
+    )
+
+    col2.metric(
+        "Next Payment",
+        next_insurance_payment().strftime("%d %b %Y"),
+        border=True
+    )
+
+    col3.metric(
+        "Days Remaining",
+        days_until_insurance(),
+        border=True
+    )
+    st.divider()
+    st.subheader("Payment Readiness")
+
+    insurance_saved = get_pot_balance("Insurance")
+    insurance_remaining = max(INSURANCE_AMOUNT - insurance_saved, 0)
+    insurance_progress = min(insurance_saved / INSURANCE_AMOUNT, 1)
+
+    col1, col2 = st.columns(2)
+
+    col1.metric("Currently Saved", f"€{insurance_saved:.2f}", border=True)
+    col2.metric("Still Needed", f"€{insurance_remaining:.2f}", border=True)
+
+    st.progress(insurance_progress)
+    st.caption(f"{insurance_progress * 100:.1f}% funded")
+
+    if insurance_remaining == 0:
+        st.success("Your next insurance payment is fully funded!")
+    else:
+        st.info(f"Save another €{insurance_remaining:.2f} to cover your next payment.")
+
+        st.divider()
+    st.subheader("Savings Plan")
+
+    days_left = days_until_insurance()
+    weeks_left = max(days_left / 7, 1)
+
+    weekly_target = insurance_remaining / weeks_left
+    daily_target = insurance_remaining / max(days_left, 1)
+
+    col1, col2 = st.columns(2)
+
+    col1.metric("Weekly Savings Target", f"€{weekly_target:.2f}", border=True)
+    col2.metric("Daily Savings Target", f"€{daily_target:.2f}", border=True)
+
+    st.divider()
+    st.subheader("Payment Management")
+
+    due_date = next_insurance_payment()
+
+    if days_until_insurance() < 0:
+        st.warning("Your insurance payment is overdue.")
+
+    confirmed = st.checkbox(
+        "I confirm that this payment has left my bank account.",
+        key=f"confirm_{due_date.isoformat()}"
+    )
+
+    if st.button(
+        "Confirm Insurance Payment",
+        type="primary",
+        disabled=not confirmed or days_until_insurance() > 0
+    ):
+        if confirm_insurance_payment(due_date):
+            st.session_state["payment_success"] = True
+            st.rerun()
+        else:
+            st.error("Unable to record payment.")
+
+    if st.session_state.pop("payment_success", False):
+        st.success("Insurance payment successfully recorded!")
+
+    st.divider()
+    st.subheader("Payment History")
+
+    payments = load_payments()
+
+    if not payments:
+        st.info("No payments recorded yet.")
+    else:
+        payment_history = []
+
+        for payment in reversed(payments):
+            payment_history.append({
+                "Bill": payment["category"],
+                "Amount": f"€{payment['amount']:.2f}",
+                "Due Date": payment["due_date"],
+                "Date Paid": payment["paid_date"],
+                "Savings Used": f"€{payment['savings_used']:.2f}",
+                "Status": "Paid"
+            })
+
+        st.dataframe(
+            payment_history,
+            hide_index=True,
+            use_container_width=True
+        )

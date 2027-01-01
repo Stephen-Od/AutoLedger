@@ -1,0 +1,7 @@
+{
+    "insurance": {
+        "amount": 100.00,
+        "payment_day": 1,
+        "start_date": "2027-01-01"
+    }
+}
